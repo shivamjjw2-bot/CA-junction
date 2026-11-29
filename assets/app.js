@@ -977,7 +977,7 @@
       if(!selectedLevel)return;
       location.href=config.file+"?level="+encodeURIComponent(selectedLevel)+"&type="+button.dataset.mtpType;
     }));
-    if(!selectedLevel){showPage("level");if(pageHeading)pageHeading.textContent=config.name+" · Choose your level";if(pageIntro)pageIntro.textContent="Select Foundation, Intermediate or Final to view "+config.name+" resources.";return}
+    if(!selectedLevel){showPage("level");if(pageHeading)pageHeading.textContent=config.name+" · Choose your course";if(pageIntro)pageIntro.textContent="Select Foundation, Intermediate or Final to view "+config.name+" resources.";return}
     if(!selectedType){
       showPage("type");
       if(pageHeading)pageHeading.textContent="CA "+selectedLevel+" · "+config.name;
@@ -1104,7 +1104,7 @@
     };
     const updateMaterialChoices=()=>{
       const current=subject.value,subjects=subjectsByLevel[level.value]||[];
-      subject.replaceChildren(new Option(level.value?"Choose a subject":"Choose a level first",""),...subjects.map(name=>new Option(name,name)));
+      subject.replaceChildren(new Option(level.value?"Choose a subject":"Choose a course first",""),...subjects.map(name=>new Option(name,name)));
       subject.disabled=!level.value;
       if(subjects.includes(current))subject.value=current;
       resetChapters(subject.value?"Loading ICAI chapters…":"Choose a subject first");
@@ -1261,7 +1261,7 @@
       const updateSelection=()=>{
         const selected=selectedSubjects(),target=Number(countInput.value)||0;
         choices.querySelectorAll('input[type="checkbox"]').forEach(input=>{input.disabled=!input.checked&&selected.length>=target});
-        if(!availableSubjects.length)subjectsStatus.textContent=loadingSubjects?"Loading official ICAI subjects…":subjectsMessage||"Choose a CA level to load its official subjects.";
+        if(!availableSubjects.length)subjectsStatus.textContent=loadingSubjects?"Loading official ICAI subjects…":subjectsMessage||"Choose a CA course to load its official subjects.";
         else subjectsStatus.textContent="Selected "+selected.length+" of "+target+" subjects · "+availableSubjects.length+" official ICAI subjects available.";
         createButton.disabled=loadingSubjects||!availableSubjects.length||selected.length!==target;
       };
@@ -1282,7 +1282,7 @@
       };
       const loadMaterialSubjects=async(restore=[])=>{
         choices.replaceChildren();availableSubjects=[];loadingSubjects=true;subjectsMessage="";countInput.disabled=true;createButton.disabled=true;subjectsStatus.textContent="Loading official ICAI subjects…";results.replaceChildren();
-        if(!level.value){loadingSubjects=false;subjectsMessage="Choose a CA level to load its official subjects.";updateSelection();return}
+        if(!level.value){loadingSubjects=false;subjectsMessage="Choose a CA course to load its official subjects.";updateSelection();return}
         try{
           const response=await fetch("/api/ai-planner?mode=subjects&level="+encodeURIComponent(level.value),{headers:{accept:"application/json"}});
           const result=await response.json().catch(()=>({}));
