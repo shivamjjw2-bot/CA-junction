@@ -10,7 +10,7 @@ globalThis.fetch=async(url,options)=>{
  const data={document_matches:true,exam_marks:35,rules:[{section:'A',maximum:35,compulsory:[1],choose_from:[2,3,4],choose_count:2}],choice_instructions:'Synthetic provider response; not source verification',...(omitChoices?{}:{choices})};
  return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(data)}]}}]},{status});
 };
-const call=()=>auditPrintedRules({uri:'test-pdf'},['A'],'test-key',undefined,questions);
+const call=()=>auditPrintedRules({uri:'test-pdf'},['A'],'test-key',undefined,questions,fetch);
 const result=await call();assert.deepEqual(result.choices,choices);assert.equal(result.auditVersion,RULES_AUDIT_VERSION);
 omitChoices=true;await assert.rejects(call,/internal-choice inventory/);omitChoices=false;
 for(const code of [500,502,503,504]){status=code;await assert.rejects(call,e=>e.status===503&&e.code==='UPSTREAM_UNAVAILABLE')}

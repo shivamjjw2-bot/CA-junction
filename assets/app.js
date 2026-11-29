@@ -1022,10 +1022,11 @@
   }
 
   async function requestMcqWithRecovery(token,payload,onRetry){
+    const operationId=crypto.randomUUID();
     for(let attempt=0;attempt<2;attempt++){
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),120000);
       try{
-        const response=await fetch("/api/ai-mcq",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+token},body:payload,signal:controller.signal});
+        const response=await fetch("/api/ai-mcq",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+token,"x-ca-ai-request":operationId},body:payload,signal:controller.signal});
         const result=await response.json().catch(()=>({}));
         if(!response.ok){const error=new Error(result.error||"CA Junction could not start practice.");error.retryable=[408,500,502,503,504].includes(response.status);throw error;}
         if(!Array.isArray(result.questions)||result.questions.length!==10){const error=new Error("The practice set was incomplete.");error.retryable=true;throw error;}
@@ -1513,11 +1514,22 @@
           if(error)throw error;
         } catch { msg("#adminStatus","Google sign-in could not start. Try again.","error"); }
       });
-
+      $("#signInForm").addEventListener("submit",async event=>{
+        event.preventDefault();
+        const submit=event.currentTarget.querySelector("button");
+        submit.disabled=true;
+        try {
+          const {error}=await sb.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
+          $("#loginPassword").value="";
+          if(error) throw error;
+          location.reload();
+        } catch { msg("#adminStatus","Sign-in failed. Check your credentials and try again.","error"); }
+        finally { submit.disabled=false; }
+      });
     }
     if(!user){offerLogin("Sign in with your administrator account.");return}
     const {data:role,error:roleError}=await sb.from("user_roles").select("role").eq("user_id",user.id).eq("role","admin").maybeSingle();
-    if(roleError){offerLogin("Admin access could not be verified. Sign in with an authorized account.");return}
+    if(roleError||!role){offerLogin("Admin access could not be verified. Sign in with an authorized account.");return}
     const assurance=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
     if(assurance.error){msg("#adminStatus","Could not verify your session. Reload to retry.","error");return}
     if(assurance.data.nextLevel==="aal2" && assurance.data.currentLevel!=="aal2"){
@@ -1538,14 +1550,6 @@
       });
       return;
     }
-    if(!role){
-      const {data:collections,error}=await sb.rpc("ca_manager_collections");
-      if(error||!collections?.length){offerLogin("Sign in with an authorised team account.");return}
-      const {managerDesk}=await import('./admin-team.js');
-      managerDesk($("#adminStatus"),sb,collections);
-      msg("#adminStatus","Signed in as "+user.email);
-      return;
-    }
     const authorization=await sb.rpc("is_admin");
     if(authorization.error || authorization.data!==true){
       offerLogin("Administrator authorization could not be confirmed.");
@@ -1556,9 +1560,6 @@
       if(error)msg("#adminStatus","Could not sign out. Retry.","error");else location.reload();
     });
     initPasswordSettings(user);$("#adminProfileIdentity").textContent=[user.user_metadata?.full_name,user.email].filter(Boolean).join(" · ");
-    const {data:ownerAccess}=await sb.rpc("is_platform_owner");
-    if(ownerAccess!==true) $("#admin-roles")?.remove();
-    else (await import("./admin-team.js")).ownerTeam($("#admin-roles"),sb);
     $("#adminPanel").hidden=false;msg("#adminStatus","Admin access verified for "+user.email+".");
     const adminViewButtons=[...document.querySelectorAll("#adminPanel [data-admin-nav]")];
     const adminViewPanels=[...document.querySelectorAll("#adminPanel [data-admin-view]")];

@@ -7,6 +7,8 @@ const row={id,title:'Final AFM May 2026',level:'Final',subject:'Advanced Financi
 const draft={choices:[],document_matches:true,complete:true,exam_marks:10,total_offered_marks:10,notes:'',rules:[{section:'Descriptive',maximum:10,compulsory:[1],choose_from:[],choose_count:0}],allocations:[{group:'Q1',marks:10}],questions:[{group:'Q1',ref:'1',section:'Descriptive',page:1,chapter:'Chapter 1: A',marks:10,evidence:'Valuation technique',optionalGroup:'',uncertain:false}]};
 globalThis.fetch=async(url,o={})=>{
  const u=String(url);
+ if(u.includes('/rpc/ca_ai_control')){const a=JSON.parse(o.body).p_action;return Response.json(a==='config'?{enabled:true,models:['gemini-3.5-flash-lite','gemini-3.1-flash-lite'].map(id=>({id,enabled:true,free_verified:true,features:['trend-analysis'],pdf:true,input_limit:250000,output_limit:32000}))}:a==='job_claim'?{lease:'fixture'}:a==='job_save'?{saved:true}:['reserve','preflight'].includes(a)?{allowed:true,id:'fixture'}:{ok:true})}
+ if(u.endsWith(':countTokens'))return Response.json({totalTokens:1000});
  if(u.includes('/auth/v1/user'))return Response.json({id:authId});
  if(u.includes('/rest/v1/materials'))return Response.json([row]);
  if(u.includes('/rest/v1/trend_document_checkpoints')){if(o.method==='POST'){stored=JSON.parse(o.body);return new Response(null,{status:201})}return Response.json(stored?[stored]:[])}
@@ -18,7 +20,7 @@ globalThis.fetch=async(url,o={})=>{
  if(o.method==='DELETE'){deleted++;return new Response('')}
  throw Error('Unexpected request '+u);
 };
-const context=()=>({request:new Request('https://test.local/api/trend-analysis',{method:'POST',headers:{authorization:'Bearer test','x-ca-trend-version':'7'},body:JSON.stringify({id,level:'Final',subject:'Advanced Financial Management'})}),env:{GEMINI_API_KEY:'test-only'}});
+const context=()=>({request:new Request('https://test.local/api/trend-analysis',{method:'POST',headers:{authorization:'Bearer test','x-ca-trend-version':'7'},body:JSON.stringify({id,level:'Final',subject:'Advanced Financial Management'})}),env:{GEMINI_API_KEY:'test-only',CA_AI_DATABASE_SECRET:'test-only'}});
 const call=async()=>{const r=await onRequest(context());return {status:r.status,data:await r.json()}};
 const old=context();old.request=new Request(old.request,{headers:{authorization:'Bearer test'}});assert.equal((await onRequest(old)).status,409);
 let r=await call();assert.equal(r.status,202,JSON.stringify(r));assert.equal(modelCalls,0);assert.equal(uploads,1);

@@ -1,16 +1,19 @@
-const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+import {privateCache} from '../_lib/ai-private-cache.js';
+import {createAiGateway,BUSY_MESSAGE} from '../_lib/ai-router.js';
+const json=(body,status=200)=>new Response(JSON.stringify((status===429||status===503)&&body.error?{...body,error:BUSY_MESSAGE}:body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const SUPABASE_URL="https://acfwnunfglnjnxoxhxfd.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_kQX9-4ob68XddAoymggAaA_Tlx-r7yg";
 
 const keys=["objective","education","qualifications","experience","projects","skills","achievements","languages","interests"];
 const schema={type:"object",properties:Object.fromEntries(keys.map(key=>[key,{type:"string"}])),required:keys};
-export async function onRequestPost({request,env}){
+async function draftResume({request,env,ai:sharedAi}){
  if(!env.GEMINI_API_KEY)return json({error:"CA Junction resume drafting is temporarily unavailable. You can still edit and export manually."},503);
  if(!(request.headers.get("content-type")||"").includes("application/json"))return json({error:"Send a valid resume request."},415);
  if(Number(request.headers.get("content-length")||0)>65000)return json({error:"Please shorten your master CV and try again."},413);
  const token=(request.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1];
+ const ai=sharedAi||createAiGateway({env,token,feature:"ai-resume-draft"});
  if(!token||token.length>5000)return json({error:"Please sign in to draft your resume."},401);
- try{const auth=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});if(!auth.ok)return json({error:"Your sign-in has expired. Please sign in again."},401)}catch{return json({error:"Could not verify your sign-in. Please retry."},502)}
+ try{await ai.user()}catch(error){return json({error:error.message==='AUTH_REQUIRED'?'Your sign-in has expired. Please sign in again.':'Could not verify your sign-in. Please retry.'},error.message==='AUTH_REQUIRED'?401:502)}
  let body;try{const raw=await request.text();if(raw.length>60000)return json({error:"Please shorten your master CV."},413);body=JSON.parse(raw);if(!body||typeof body!=="object")throw Error()}catch{return json({error:"The resume request could not be read."},400)}
  const clean=(value,max)=>typeof value==="string"?value.replace(/[<>]/g," ").trim().slice(0,max):"";
  const profile={master:clean(body.master,20000),institute:clean(body.institute,1000),objective:clean(body.objective,1000)};
@@ -32,7 +35,7 @@ export async function onRequestPost({request,env}){
  for(const model of ["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"]){
   const remaining=deadline-Date.now();if(remaining<5000)break;
   try{
-   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",responseSchema:schema,maxOutputTokens:6500,temperature:0.2,thinkingConfig:{thinkingLevel:"low"}}}),signal:AbortSignal.timeout(Math.min(40000,remaining))});
+   const response=await ai.generate("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",responseSchema:schema,maxOutputTokens:6500,temperature:0.2,thinkingConfig:{thinkingLevel:"low"}}}),signal:AbortSignal.timeout(Math.min(40000,remaining))});
    if(!response.ok){limited=limited||response.status===429;continue}
    const result=await response.json();if(result.candidates?.[0]?.finishReason==="MAX_TOKENS")continue;
    const raw=result.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||"").join("")||"";
@@ -47,3 +50,5 @@ export function onRequest({request}){
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{allow:"POST, OPTIONS"}});
  return json({error:"Use POST to draft a resume."},405);
 }
+
+export function onRequestPost(context){return privateCache({...context,feature:'ai-resume-draft',version:'truthful-v1',handler:draftResume})}

@@ -17,7 +17,9 @@ for(const fixture of fixtures)for(const incorrectAudit of [false,true]){
  if(missing){corrected.questions.push({...corrected.questions.find(q=>q.ref==='5(c)'),ref:'5(b)',marks:5,evidence:'Synthetic missing-part test fixture'});}
  let saved,fullCalls=0,auditCalls=0,focusedCalls=0;
  globalThis.fetch=async(url,o={})=>{const u=String(url);
-  if(u.includes('/auth/v1/user'))return Response.json({id:'student'});
+  if(u.includes('/rpc/ca_ai_control')){const a=JSON.parse(o.body).p_action;return Response.json(a==='config'?{enabled:true,models:['gemini-3.5-flash-lite','gemini-3.1-flash-lite'].map(id=>({id,enabled:true,free_verified:true,features:['trend-analysis'],pdf:true,input_limit:250000,output_limit:32000}))}:a==='job_claim'?{lease:'fixture'}:a==='job_save'?{saved:true}:['reserve','preflight'].includes(a)?{allowed:true,id:'fixture'}:{ok:true})}
+ if(u.endsWith(':countTokens'))return Response.json({totalTokens:1000});
+ if(u.includes('/auth/v1/user'))return Response.json({id:'student'});
   if(u.includes('/rest/v1/materials'))return Response.json([{id:fixture.id,title:fixture.title,level:'Foundation',subject:'Accounting',category:'icai_link',chapter:'previous_year_question',file_bucket:'ca-materials',file_path:'admin/fixture.pdf',is_published:true,is_premium:false}]);
   if(u.includes('/rest/v1/trend_document_checkpoints')){if(o.method==='POST'){saved=JSON.parse(o.body);return new Response(null,{status:201})}return Response.json(saved?[saved]:[])}
   if(u.startsWith('https://www.icai.org/'))return new Response(fixture.chapters.map(c=>'<p>'+c+'</p>').join(''));
@@ -34,7 +36,7 @@ for(const fixture of fixtures)for(const incorrectAudit of [false,true]){
   throw Error('Unexpected fetch '+u);
  };
  let response,data;for(let i=0;i<10;i++){
-  response=await onRequest({request:new Request('https://test.local/api/trend-analysis',{method:'POST',headers:{authorization:'Bearer test','x-ca-trend-version':'7'},body:JSON.stringify({id:fixture.id,level:'Foundation',subject:'Accounting'})}),env:{GEMINI_API_KEY:'test-only'}});
+  response=await onRequest({request:new Request('https://test.local/api/trend-analysis',{method:'POST',headers:{authorization:'Bearer test','x-ca-trend-version':'7'},body:JSON.stringify({id:fixture.id,level:'Foundation',subject:'Accounting'})}),env:{GEMINI_API_KEY:'test-only',CA_AI_DATABASE_SECRET:'test-only'}});
   data=await response.json();if(!data.pending)break;
   assert.equal(data.questions,undefined,'Never show a partial inventory as completed');
  }
