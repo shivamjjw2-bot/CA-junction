@@ -725,7 +725,8 @@
     const levelPage=$("#revisionLevelPage"),chapterPage=$("#revisionChapterPage");
     if(!levelOptions[level]){if(levelPage)levelPage.hidden=false;if(chapterPage)chapterPage.hidden=true;return}
     if(levelPage)levelPage.hidden=true;if(chapterPage)chapterPage.hidden=false;
-    $("#revisionHeroIntro").textContent="Select a subject and chapter to create your summary and mind map PDFs.";
+    $("#revisionHeroIntro").textContent="Select subject and chapter.";
+    const courseLink=chapterPage.querySelector(".back-link");if(courseLink){courseLink.textContent="← CA "+level;courseLink.setAttribute("aria-label","CA "+level+" — change course")}
     const subject=$("#revisionSubjectFilter"),chapter=$("#revisionChapterFilter"),official=$("#revisionIcaiLink"),generate=$("#generateRevisionPack");
     const subjects=levelOptions[level],selected=new URLSearchParams(location.search).get("subject")||"";
     subject.replaceChildren(new Option("Choose a subject",""),...subjects.map(name=>new Option(name,name)));
