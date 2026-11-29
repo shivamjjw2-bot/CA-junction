@@ -284,7 +284,7 @@
       if (!level) return;
       const href = new URL(link.href,location.href);
       if (href.origin !== location.origin || !href.pathname.endsWith(".html")) return;
-      if (["/mtp.html","/rtp.html","/previous-papers.html","/mock-test.html"].some(path=>href.pathname.endsWith(path))) return;
+      if (["/revision.html","/mtp.html","/rtp.html","/previous-papers.html","/mock-test.html"].some(path=>href.pathname.endsWith(path))) return;
       href.searchParams.set("level",level);
       link.href = href.pathname.split("/").pop() + href.search + href.hash;
     }, true);
@@ -726,7 +726,7 @@
     if(!levelOptions[level]){if(levelPage)levelPage.hidden=false;if(chapterPage)chapterPage.hidden=true;return}
     if(levelPage)levelPage.hidden=true;if(chapterPage)chapterPage.hidden=false;
     $("#revisionHeroIntro").textContent="Select subject and chapter.";
-    const courseLink=chapterPage.querySelector(".back-link");if(courseLink){courseLink.textContent="← CA "+level;courseLink.setAttribute("aria-label","CA "+level+" — change course")}
+    const courseLink=chapterPage.querySelector(".back-link");if(courseLink){courseLink.textContent="CA "+level+" · Change course";courseLink.setAttribute("aria-label","CA "+level+" — change course")}
     const subject=$("#revisionSubjectFilter"),chapter=$("#revisionChapterFilter"),generate=$("#generateRevisionPack");
     const subjects=levelOptions[level],selected=new URLSearchParams(location.search).get("subject")||"";
     subject.replaceChildren(new Option("Choose a subject",""),...subjects.map(name=>new Option(name,name)));

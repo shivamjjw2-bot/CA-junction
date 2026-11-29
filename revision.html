@@ -14,6 +14,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:20px 0;color:var
 dialog{margin:auto;width:min(900px,94vw);max-height:85vh;overflow:auto;padding:24px;background:rgba(18,24,43,.97);color:var(--text);border:1px solid #536079;border-radius:20px;backdrop-filter:blur(20px)}dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(5px)}#closePublishedPdfs{float:right;margin:0 0 15px 15px}#revisionElapsed{margin-top:.35rem}#revisionElapsed[hidden]{display:none}#revisionGenerateStatus{display:block}#openPublishedPdfs{display:block;background:linear-gradient(135deg,#22c55e,#15803d);border:1px solid #4ade80;color:#fff}[hidden]{display:none!important}.generation-help{margin-top:8px;max-width:580px;color:var(--muted);font-size:12px;line-height:1.6}
 .level-app{min-width:0}.level-icon{flex:0 0 48px}.level-app>span:last-child{min-width:0}.level-app strong,.level-app p{overflow-wrap:break-word}.filter-field{min-width:0}.filter-field select{min-width:0;max-width:100%}
 @media(max-width:650px){.level-grid{grid-template-columns:1fr;gap:10px}.level-app{min-height:94px;padding:16px}.level-tabs{grid-template-columns:1fr}.level-tab{padding:10px;white-space:normal}}
+.course-button{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;text-decoration:none}
 </style>
 <link rel="stylesheet" href="assets/theme.css?v=animated-time-1"><script src="assets/theme.js?v=restore-rolling-1"></script><link rel="canonical" href="https://cajunction.in/revision"><link rel="stylesheet" href="assets/action-colours.css?v=restore-rolling-1"></head>
 <body data-page="revision">
@@ -26,7 +27,7 @@ dialog{margin:auto;width:min(900px,94vw);max-height:85vh;overflow:auto;padding:2
  <a class="level-app" href="revision.html?level=Final"><span class="level-icon" aria-hidden="true">📕</span><span><strong>CA Final</strong><p>Open Final subjects and chapters</p></span></a>
 </section>
 <section id="revisionChapterPage" hidden>
- <div class="resource-heading"><a class="back-link" href="revision.html">← Choose course</a></div>
+ <div class="resource-heading"><a class="back-link btn course-button" href="revision.html">← Choose course</a></div>
  
  <section class="resource-filters" aria-label="Choose an ICAI subject and chapter">
   <div class="filter-field"><label for="revisionSubjectFilter">Subject</label><select id="revisionSubjectFilter"><option value="">Choose a subject</option></select></div>
