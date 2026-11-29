@@ -727,11 +727,10 @@
     if(levelPage)levelPage.hidden=true;if(chapterPage)chapterPage.hidden=false;
     $("#revisionHeroIntro").textContent="Select subject and chapter.";
     const courseLink=chapterPage.querySelector(".back-link");if(courseLink){courseLink.textContent="← CA "+level;courseLink.setAttribute("aria-label","CA "+level+" — change course")}
-    const subject=$("#revisionSubjectFilter"),chapter=$("#revisionChapterFilter"),official=$("#revisionIcaiLink"),generate=$("#generateRevisionPack");
+    const subject=$("#revisionSubjectFilter"),chapter=$("#revisionChapterFilter"),generate=$("#generateRevisionPack");
     const subjects=levelOptions[level],selected=new URLSearchParams(location.search).get("subject")||"";
     subject.replaceChildren(new Option("Choose a subject",""),...subjects.map(name=>new Option(name,name)));
     if(subjects.includes(selected))subject.value=selected;
-    if(official){official.href=materialUrls[level];official.hidden=false;official.textContent="Open official ICAI study material ↗"}
     let sourceUrl=materialUrls[level],chapterRequest=0,generatedUrls=[];
     const chapterPacks=new Map();
     const releaseGenerated=()=>{generatedUrls.forEach(url=>URL.revokeObjectURL(url));generatedUrls=[];$("#revisionGeneratedFiles").hidden=true};
@@ -803,7 +802,7 @@
     const loadChapters=async()=>{
       const request=++chapterRequest,name=subject.value,canonical=aliases[name]||name;
       releaseGenerated();generate.disabled=true;
-      if(!name){chapter.replaceChildren(new Option("Choose a subject first",""));chapter.disabled=true;official.href=materialUrls[level];official.textContent="Open official ICAI study material ↗";return}
+      if(!name){chapter.replaceChildren(new Option("Choose a subject first",""));chapter.disabled=true;return}
       chapter.replaceChildren(new Option("Loading ICAI chapters…",""));chapter.disabled=true;
       try{
         const params=new URLSearchParams({mode:"chapters",level,subject:canonical});let response,result;
@@ -816,7 +815,7 @@
         if(request!==chapterRequest)return;
         const outlines=response.ok&&Array.isArray(result.outlines)?result.outlines:[],outline=outlines.find(item=>Array.isArray(item.chapters)&&item.chapters.length);
         const names=[...new Set(outlines.flatMap(item=>Array.isArray(item.chapters)?item.chapters:[]).map(item=>String(item).trim()).filter(Boolean))];
-        sourceUrl=outline?.url||materialUrls[level];official.href=sourceUrl;official.textContent="Open official ICAI chapter material ↗";
+        sourceUrl=outline?.url||materialUrls[level];
         chapter.replaceChildren(new Option("Choose a chapter",""),...names.map(name=>new Option(name,name)));chapter.disabled=!names.length;
         if(!names.length){chapter.replaceChildren(new Option("ICAI chapters unavailable",""));msg("#revisionGenerateStatus","The official ICAI chapter list could not be loaded. Please try again.","error")}
       }catch{if(request===chapterRequest){chapter.replaceChildren(new Option("ICAI chapters unavailable",""));chapter.disabled=true;msg("#revisionGenerateStatus","The official ICAI chapter list could not be loaded. Please try again.","error")}}

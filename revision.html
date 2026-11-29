@@ -31,10 +31,8 @@ dialog{margin:auto;width:min(900px,94vw);max-height:85vh;overflow:auto;padding:2
  <section class="resource-filters" aria-label="Choose an ICAI subject and chapter">
   <div class="filter-field"><label for="revisionSubjectFilter">Subject</label><select id="revisionSubjectFilter"><option value="">Choose a subject</option></select></div>
   <div class="filter-field"><label for="revisionChapterFilter">Chapter</label><select id="revisionChapterFilter" disabled><option value="">Choose a subject first</option></select></div>
-  <a id="revisionIcaiLink" class="icai-link" href="#" target="_blank" rel="noopener" hidden>Open official ICAI material ↗</a>
  </section>
  <button id="generateRevisionPack" class="generate-button" type="button" disabled>Generate summary + mind map PDFs</button>
- <p class="generation-help">Detailed, structured revision covering chapter topics and subtopics, explanations, formulas, conditions, exceptions and examples. Large chapters take longer; completed sections are saved automatically.</p>
  <p id="revisionElapsed" class="prep-timer" hidden aria-live="off" aria-label="Elapsed preparation time"></p>
  <p id="revisionGenerateStatus" class="status" role="status" aria-live="polite"></p>
  <section id="revisionGeneratedFiles" class="grid" aria-label="Generated PDFs" hidden>
