@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createAiGateway,BUSY_MESSAGE} from '../functions/_lib/ai-router.js';
+import {createAiGateway,BUSY_MESSAGE,control} from '../functions/_lib/ai-router.js';
 const model={id:'gemini-3.5-flash-lite',enabled:true,free_verified:true,features:['test'],pdf:true,input_limit:200000,output_limit:32000};
 const url='https://generativelanguage.googleapis.com/v1beta/models/'+model.id+':generateContent';
 const options={method:'POST',body:JSON.stringify({contents:[{parts:[{text:'test'}]}],generationConfig:{maxOutputTokens:100}})};
@@ -24,4 +24,5 @@ reset();status=429;const response=await gateway().generate(url,options);assert.e
 reset();await gateway().generate('https://attacker.example/collect',options);assert.equal(requests,0);
 reset();await gateway().generate(url,{...options,body:JSON.stringify({tools:[{googleSearch:{}}]})});assert.equal(requests,0);
 reset();const failClosed=createAiGateway({env:{GEMINI_API_KEY:'test'},token:'test',feature:'test',fetcher:fake});await failClosed.generate(url,options);assert.equal(requests,0);
+await control({CA_AI_DATABASE_SECRET:'sb_secret_fixture'},'config',{},async(url,init)=>{assert.equal(init.headers.apikey,'sb_secret_fixture');assert.equal(init.headers.authorization,undefined);return Response.json({enabled:false})});
 console.log('PASS: durable reservation before generation, disabled/unverified/PDF gates, token cap, bounded attempts, sanitized 429, endpoint/tool restrictions, missing credential fails closed');

@@ -6,7 +6,9 @@ const PROVIDER='https://generativelanguage.googleapis.com/v1beta/models/';
 export function unavailable(status=503){return Response.json({error:BUSY_MESSAGE,code:status===429?'QUOTA':'AI_UNAVAILABLE'},{status,headers:{'cache-control':'no-store','retry-after':'60'}})}
 export async function control(env,action,payload={},fetcher=globalThis.fetch){
  if(!env.CA_AI_DATABASE_SECRET)throw Error('AI_CONTROL_NOT_CONFIGURED');
- const r=await fetcher(AI_BASE+'/rest/v1/rpc/ca_ai_control',{method:'POST',headers:{apikey:env.CA_AI_DATABASE_SECRET,authorization:'Bearer '+env.CA_AI_DATABASE_SECRET,'content-type':'application/json'},body:JSON.stringify({p_action:action,p_payload:payload}),signal:AbortSignal.timeout(10000)});
+ const headers={apikey:env.CA_AI_DATABASE_SECRET,'content-type':'application/json'};
+ if(!env.CA_AI_DATABASE_SECRET.startsWith('sb_secret_'))headers.authorization='Bearer '+env.CA_AI_DATABASE_SECRET;
+ const r=await fetcher(AI_BASE+'/rest/v1/rpc/ca_ai_control',{method:'POST',headers,body:JSON.stringify({p_action:action,p_payload:payload}),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('AI_CONTROL_UNAVAILABLE');
  return r.json();
 }
