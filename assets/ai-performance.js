@@ -18,6 +18,15 @@ async function refresh(){
   $('summary').textContent=(data.enabled?'New AI requests enabled. ':'New AI requests paused. ')+data.cache_hits+' cache hits · '+data.cache_misses+' misses · '+data.cache_waits+' duplicate requests held · '+data.cache_entries+' valid cached results.';
   $('reset').textContent='Next provider daily reset: '+new Date(data.reset_at).toLocaleString();
   $('toggle').hidden=!data.owner;$('toggle').textContent=data.enabled?'Pause new AI requests':'Enable verified models';
+  if(data.owner&&!$('check-models')){
+   const check=document.createElement('button');check.id='check-models';check.textContent='Check model availability';$('refresh').after(check);
+   check.onclick=async()=>{check.disabled=true;try{
+    const {data:{session}}=await sb.auth.getSession();if(!session)throw Error('Sign in again.');
+    const r=await fetch('/api/ai-model-availability',{headers:{authorization:'Bearer '+session.access_token},cache:'no-store'});
+    const result=await r.json();if(!r.ok)throw Error(result.error||'Check failed.');
+    $('status').textContent=data.models.map(m=>m.id+': '+(result.models.some(x=>x.id===m.id)?'available':result.complete?'not listed':'not confirmed')).join(' · ');
+   }catch(e){$('status').textContent=e.message}finally{check.disabled=false}};
+  }
   rows('models',data.models.map(m=>{const percent=100*Math.max(m.requests_today/m.rpd,m.requests_minute/m.rpm,m.tokens_minute/m.tpm);const cooldown=m.cooldown_until&&new Date(m.cooldown_until)>new Date();const valid=m.free_verified&&new Date(m.verified_until)>new Date();return[m.id,!m.enabled||!valid?'Disabled / unverified':cooldown?'Cooling down until '+new Date(m.cooldown_until).toLocaleTimeString():new Date(m.starts_at)>new Date()?'Waiting for safe quota start':'Eligible',m.requests_minute+' / '+m.rpm,m.tokens_minute+' / '+m.tpm,m.requests_today+' / '+m.rpd,m.active_requests,percent>=90?'Allocation stopped':percent>=80?'80% warning':percent>=60?'60% warning':'Within limits']}));
   rows('features',data.features.map(f=>[f.feature,f.requests,f.provider_completed,f.failed,f.average_latency_ms===null?'—':(f.average_latency_ms/1000).toFixed(1)+'s']));
   rows('users',data.users.map(u=>[u.user_id,u.feature,u.requests]));
