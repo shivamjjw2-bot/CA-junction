@@ -50,7 +50,7 @@ for(const f of fixtures){
  assert.throws(()=>mergeQuestion(d,target,{...replacement,questions:[{...replacement.questions[0],ref:'99'}]}),/different question/);
  assert.throws(()=>mergeQuestion(d,target,{...replacement,questions:[{...replacement.questions[0],section:'Wrong section'}]}),/different question/);
  globalThis.fetch=async(url,o)=>{const request=JSON.parse(o.body),prompt=request.contents[0].parts[1].text;assert(!prompt.includes('35 to 39'));assert(!prompt.includes('63 to 70'));return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(replacement)}]}}]})};
- const actual=await rereadQuestion({uri:'fixture'},d,target,chapters,'test-only');assert.deepEqual(actual,repaired);
+ const actual=await rereadQuestion({uri:'fixture'},d,target,chapters,'test-only',undefined,fetch);assert.deepEqual(actual,repaired);
  console.log('PASS: '+f.title+' - exact failure reproduced; source-checked question boundaries reconcile without changing other questions (mock model transport).');
 }
 console.log('PASS: duplicate section choices normalized only with matching full coverage; incomplete/contradictory choices stay rejected.');

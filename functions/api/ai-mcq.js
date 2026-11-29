@@ -1,4 +1,6 @@
-const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+import {privateCache} from '../_lib/ai-private-cache.js';
+import {createAiGateway,BUSY_MESSAGE} from '../_lib/ai-router.js';
+const json=(body,status=200)=>new Response(JSON.stringify((status===429||status===503)&&body.error?{...body,error:BUSY_MESSAGE}:body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const SUPABASE_URL="https://acfwnunfglnjnxoxhxfd.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_kQX9-4ob68XddAoymggAaA_Tlx-r7yg";
 const LEVELS=new Set(["Foundation","Intermediate","Final"]);
@@ -36,11 +38,12 @@ function validateMcqResult(result){
     return {questions,case_study:caseStudy,max_marks:15,question_count:questionCount};
 
 }
-export async function onRequestPost({request,env}) {
+async function generatePractice({request,env}) {
   if(!env.GEMINI_API_KEY)return json({error:"Free AI practice is temporarily unavailable. Please try again later."},503);
   if(!(request.headers.get("content-type")||"").toLowerCase().includes("application/json"))return json({error:"Send a valid practice request."},415);
   if(Number(request.headers.get("content-length")||0)>12000)return json({error:"That request is too large. Shorten the chapter list and try again."},413);
   const token=(request.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1];
+ const ai=createAiGateway({env,token,feature:"ai-mcq"});
   if(!token||token.length>5000)return json({error:"Please sign in to start AI practice."},401);
   try {
     const auth=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token}});
@@ -75,7 +78,7 @@ export async function onRequestPost({request,env}) {
         generationConfig
       });
       try{
-        aiResponse=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
+        aiResponse=await ai.generate("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
           method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:requestBody,signal:AbortSignal.timeout(Math.min(45000,deadline-Date.now()))
         });
       }catch(error){
@@ -110,4 +113,10 @@ export async function onRequestPost({request,env}) {
 export function onRequest(context) {
   if(context.request.method==="OPTIONS")return new Response(null,{status:204,headers:{allow:"POST, OPTIONS"}});
   return json({error:"Use POST to create an AI practice set."},405);
+}
+
+export function onRequestPost(context){
+ const id=context.request.headers.get('x-ca-ai-request');
+ if(!id||!/^[a-f0-9-]{36}$/i.test(id))return generatePractice(context);
+ return privateCache({...context,feature:'ai-mcq',version:'practice-v1|'+id,handler:generatePractice});
 }

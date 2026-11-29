@@ -1,4 +1,6 @@
-const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+import {validatedCache} from '../_lib/ai-result-cache.js';
+import {createAiGateway,BUSY_MESSAGE} from '../_lib/ai-router.js';
+const json=(body,status=200)=>new Response(JSON.stringify((status===429||status===503)&&body.error?{...body,error:BUSY_MESSAGE}:body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const SUPABASE_URL="https://acfwnunfglnjnxoxhxfd.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_kQX9-4ob68XddAoymggAaA_Tlx-r7yg";
 const GEMINI_MODELS=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"];
@@ -95,19 +97,20 @@ if(response.status>=300&&response.status<400){const next=response.headers.get("l
   if(manifestOnly)return links.map((url,index)=>({index}));
   if(sourceIndex!==null){if(!Number.isInteger(sourceIndex)||sourceIndex<0||sourceIndex>=links.length)return failed("SOURCE_INDEX");links=[links[sourceIndex]];}
   let total=0;
-  const docs=new Array(links.length);let next=0;
+  const docs=new Array(links.length),sourceHashes=new Array(links.length);let next=0;
   const load=async()=>{while(next<links.length){
    const index=next++,url=links[index];
    const encodedCache=typeof caches!=="undefined"?caches.default:null;
    if(env?.GEMINI_API_KEY){
-    const fileKey=new Request(url+"?ca-junction-file=v1");let cached=null;try{cached=encodedCache&&await encodedCache.match(fileKey);}catch{}
-    if(cached){docs[index]=await cached.json();continue;}
+    const fileKey=new Request(url+"?ca-junction-file=v2");let cached=null;try{cached=encodedCache&&await encodedCache.match(fileKey);}catch{}
+    if(cached){const value=await cached.json();docs[index]=value.part;sourceHashes[index]=value.hash;continue;}
     const response=await fetchOfficial(url,{headers:sourceHeaders,signal:sourceTimeout});
     if(!response.ok||Number(response.headers.get("content-length"))>30000000)throw Error("SOURCE_PDF_DOWNLOAD");
     const bytes=new Uint8Array(await response.arrayBuffer());
     if(bytes.length>30000000||String.fromCharCode(...bytes.slice(0,5))!=="%PDF-")throw Error("SOURCE_PDF_CONTENT");
+    const hash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");sourceHashes[index]=hash;
     const part=await uploadRevisionSource(bytes,env,sourceTimeout);
-    if(encodedCache){try{await encodedCache.put(fileKey,new Response(JSON.stringify(part),{headers:{"content-type":"application/json","Cache-Control":"public,max-age=21600"}}));}catch{}}
+    if(encodedCache){try{await encodedCache.put(fileKey,new Response(JSON.stringify({part,hash}),{headers:{"content-type":"application/json","Cache-Control":"public,max-age=21600"}}));}catch{}}
     docs[index]=part;continue;
    }
    const encodedKey=new Request(url+"?ca-junction-encoded=v1");
@@ -123,7 +126,7 @@ if(response.status>=300&&response.status<400){const next=response.headers.get("l
    docs[index]={inline_data:{mime_type:"application/pdf",data}};
   }};
   await Promise.all(Array.from({length:Math.min(3,links.length)},load));
-  return docs;
+  return Object.assign(docs,{sourceHashes});
  }catch(error){console.warn("ICAI chapter source read failed",{errorName:error?.name||"Error"});return failed("SOURCE_UNAVAILABLE");}
 }
 
@@ -134,25 +137,19 @@ if(response.status>=300&&response.status<400){const next=response.headers.get("l
 const REVISION_CACHE_VERSION="covered-v8-detailed";
 
 async function createCoveredRevision(args){
- const {mode,officialUrl,chapter,level,subject,body}=args;
- const signature=JSON.stringify([REVISION_CACHE_VERSION,mode,officialUrl,level,subject,chapter,body.source_index??null,body.unit_count??null,mode==="sections"?body.topics:null]);
- const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(signature));
- const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
- const key=new Request("https://ca-junction.pages.dev/__revision-cache/"+hash);
- const cache=typeof caches!=="undefined"?caches.default:null;
- try{const hit=cache&&await cache.match(key);if(hit){const data=await hit.json();return json({...data,reused:true});}}catch{}
- // Completed JSON is safe to share; in-flight work stays inside its own request.
- const response=await generateCoveredRevision(args),data=await response.json();
- if(response.ok&&cache){try{await cache.put(key,new Response(JSON.stringify(data),{headers:{"content-type":"application/json","Cache-Control":"public,max-age=21600"}}));}catch{}}
- return json(data,response.status);
+ const {env,ai,mode,officialUrl,chapter,level,subject,body}=args;
+ const docs=await readChapterDocuments(officialUrl,chapter,body.source_index??null,mode==='manifest',env);
+ if(mode==='manifest'||!docs.length||!docs.sourceHashes||docs.sourceHashes.length!==docs.length||!Array.from(docs.sourceHashes).every(h=>/^[a-f0-9]{64}$/.test(h)))return generateCoveredRevision({...args,docs});
+ try{return await validatedCache({ai,feature:'ai-revision',sourceVersion:[REVISION_CACHE_VERSION,docs.sourceHashes,mode,officialUrl,chapter,level,subject,body.source_index??null,body.unit_count??null,mode==='sections'?body.topics:null],handler:()=>generateCoveredRevision({...args,docs})});}
+ catch{return json({error:'Study content is temporarily unavailable. Please retry later.'},503)}
 }
 
-async function generateCoveredRevision({env,mode,officialUrl,chapter,level,subject,body}){
+async function generateCoveredRevision({env,ai,mode,officialUrl,chapter,level,subject,body,docs:preparedDocs}){
  const requestDeadline=Date.now()+Math.min(110000,Math.max(1000,Number(body.time_budget_ms)||110000));
  const topics=body.topics;
  if(mode==="sections"&&(!Array.isArray(topics)||!topics.length||topics.length>6||topics.some(t=>!Number.isInteger(t.id)||typeof t.title!=="string"||t.title.length>240||typeof t.parent!=="string"||t.parent.length>240)||new Set(topics.map(t=>t.id)).size!==topics.length))return json({error:"Choose valid chapter sections."},400);
  if(body.source_index!==undefined&&(!Number.isInteger(body.source_index)||body.source_index<0))return json({error:"Choose a valid chapter unit."},400);
- const docs=await readChapterDocuments(officialUrl,chapter,body.source_index??null,mode==="manifest",env);
+ const docs=preparedDocs??await readChapterDocuments(officialUrl,chapter,body.source_index??null,mode==="manifest",env);
  if(!docs.length)return json({error:"CA Junction could not read the official chapter PDFs. Detailed chapter notes cannot be prepared without the source. Please retry later or use the official material link.",code:"CHAPTER_SOURCE_UNAVAILABLE",source_status:docs.failure||"unknown"},422);
  if(mode==="manifest")return json({units:docs,reference_documents:docs.length});
  const outlineSchema={type:"OBJECT",properties:{topics:{type:"ARRAY",items:{type:"OBJECT",properties:{title:{type:"STRING"},parent:{type:"STRING"}},required:["title","parent"]}}},required:["topics"]};
@@ -169,7 +166,7 @@ async function generateCoveredRevision({env,mode,officialUrl,chapter,level,subje
  for(const model of GEMINI_MODELS){
   if(deadline-Date.now()<5000)break;
   try{
-   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},signal:AbortSignal.timeout(Math.min(65000,deadline-Date.now())),body:JSON.stringify({contents:[{role:"user",parts:[...docs,{text:prompt}]}],generationConfig:{responseMimeType:"application/json",responseSchema:mode==="quick_unit"?quickSchema:mode==="outline"?outlineSchema:sectionSchema,maxOutputTokens:mode==="quick_unit"?6500:14000,thinkingConfig:{thinkingLevel:"low"},temperature:0.2}})});
+   const r=await ai.generate("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},signal:AbortSignal.timeout(Math.min(65000,deadline-Date.now())),body:JSON.stringify({contents:[{role:"user",parts:[...docs,{text:prompt}]}],generationConfig:{responseMimeType:"application/json",responseSchema:mode==="quick_unit"?quickSchema:mode==="outline"?outlineSchema:sectionSchema,maxOutputTokens:mode==="quick_unit"?6500:14000,thinkingConfig:{thinkingLevel:"low"},temperature:0.2}})});
    if(!r.ok){failure="HTTP_"+r.status;continue;}
    const result=await r.json(),candidate=result.candidates?.[0];
    if(candidate?.finishReason==="MAX_TOKENS"){failure="OUTPUT_LIMIT";continue;}
@@ -197,6 +194,7 @@ export async function onRequestPost({request,env}){
   if(!(request.headers.get("content-type")||"").toLowerCase().includes("application/json"))return json({error:"Send a valid chapter request."},415);
   if(Number(request.headers.get("content-length")||0)>140000)return json({error:"That chapter request is too large."},413);
   const token=(request.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1];
+ const ai=createAiGateway({env,token,feature:"ai-revision"});
   if(!token||token.length>5000)return json({error:"Please sign in to generate chapter PDFs."},401);
   try{
     const auth=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token}});
@@ -216,7 +214,7 @@ export async function onRequestPost({request,env}){
   if(!chapter)return json({error:"Choose an ICAI chapter."},400);
   let officialUrl=MATERIAL_URL[level];
   if(sourceUrl){try{const parsed=new URL(sourceUrl);if(parsed.protocol==="https:"&&["www.icai.org","icai.org","boslive.icai.org"].includes(parsed.hostname))officialUrl=parsed.href}catch{}}
-  if(mode==="manifest"||mode==="outline"||mode==="sections"||mode==="quick_unit")return createCoveredRevision({env,mode,officialUrl,chapter,level,subject,body});
+  if(mode==="manifest"||mode==="outline"||mode==="sections"||mode==="quick_unit")return createCoveredRevision({env,ai,mode,officialUrl,chapter,level,subject,body});
   const formulaFirst=(level==="Foundation"&&["Quantitative Aptitude","Accounting"].includes(subject))||
     (level==="Intermediate"&&["Financial Management","Cost and Management Accounting","Advanced Accounting"].includes(subject))||
     (level==="Final"&&["Advanced Financial Management","Financial Reporting"].includes(subject));
@@ -273,7 +271,7 @@ export async function onRequestPost({request,env}){
     const generationConfig={responseMimeType:"application/json",...(schemaMode?{responseSchema}:{}),maxOutputTokens:mode==="summary"?11000:mode==="mind_map"?10000:16000,temperature:0.2};
     if(model.startsWith("gemini-3."))generationConfig.thinkingConfig={thinkingLevel:"low"};
     try{
-      response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
+      response=await ai.generate("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
         method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
         body:JSON.stringify({contents:[{role:"user",parts:[...sourceDocuments,{text:prompt+repair}]}],generationConfig}),
         signal:AbortSignal.timeout(Math.min(75000,deadline-Date.now()))
