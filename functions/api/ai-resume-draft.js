@@ -6,14 +6,14 @@ const SUPABASE_PUBLISHABLE_KEY="sb_publishable_kQX9-4ob68XddAoymggAaA_Tlx-r7yg";
 
 const keys=["objective","education","qualifications","experience","projects","skills","achievements","languages","interests"];
 const schema={type:"object",properties:Object.fromEntries(keys.map(key=>[key,{type:"string"}])),required:keys};
-async function draftResume({request,env}){
+async function draftResume({request,env,ai:sharedAi}){
  if(!env.GEMINI_API_KEY)return json({error:"CA Junction resume drafting is temporarily unavailable. You can still edit and export manually."},503);
  if(!(request.headers.get("content-type")||"").includes("application/json"))return json({error:"Send a valid resume request."},415);
  if(Number(request.headers.get("content-length")||0)>65000)return json({error:"Please shorten your master CV and try again."},413);
  const token=(request.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1];
- const ai=createAiGateway({env,token,feature:"ai-resume-draft"});
+ const ai=sharedAi||createAiGateway({env,token,feature:"ai-resume-draft"});
  if(!token||token.length>5000)return json({error:"Please sign in to draft your resume."},401);
- try{const auth=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});if(!auth.ok)return json({error:"Your sign-in has expired. Please sign in again."},401)}catch{return json({error:"Could not verify your sign-in. Please retry."},502)}
+ try{await ai.user()}catch(error){return json({error:error.message==='AUTH_REQUIRED'?'Your sign-in has expired. Please sign in again.':'Could not verify your sign-in. Please retry.'},error.message==='AUTH_REQUIRED'?401:502)}
  let body;try{const raw=await request.text();if(raw.length>60000)return json({error:"Please shorten your master CV."},413);body=JSON.parse(raw);if(!body||typeof body!=="object")throw Error()}catch{return json({error:"The resume request could not be read."},400)}
  const clean=(value,max)=>typeof value==="string"?value.replace(/[<>]/g," ").trim().slice(0,max):"";
  const profile={master:clean(body.master,20000),institute:clean(body.institute,1000),objective:clean(body.objective,1000)};

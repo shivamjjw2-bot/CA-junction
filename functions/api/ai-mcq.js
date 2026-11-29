@@ -38,18 +38,15 @@ function validateMcqResult(result){
     return {questions,case_study:caseStudy,max_marks:15,question_count:questionCount};
 
 }
-async function generatePractice({request,env}) {
+async function generatePractice({request,env,ai:sharedAi}) {
   if(!env.GEMINI_API_KEY)return json({error:"Free AI practice is temporarily unavailable. Please try again later."},503);
   if(!(request.headers.get("content-type")||"").toLowerCase().includes("application/json"))return json({error:"Send a valid practice request."},415);
   if(Number(request.headers.get("content-length")||0)>12000)return json({error:"That request is too large. Shorten the chapter list and try again."},413);
   const token=(request.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1];
- const ai=createAiGateway({env,token,feature:"ai-mcq"});
+ const ai=sharedAi||createAiGateway({env,token,feature:"ai-mcq"});
   if(!token||token.length>5000)return json({error:"Please sign in to start AI practice."},401);
-  try {
-    const auth=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token}});
-    if(!auth.ok)return json({error:"Your sign-in has expired. Please sign in again."},401);
-  } catch { return json({error:"Could not verify your sign-in. Please try again."},502); }
-  let body;
+  try{await ai.user()}catch(error){return json({error:error.message==='AUTH_REQUIRED'?'Your sign-in has expired. Please sign in again.':'Could not verify your sign-in. Please retry.'},error.message==='AUTH_REQUIRED'?401:502)}
+ let body;
   try { const raw=await request.text();if(raw.length>12000)return json({error:"That request is too large. Shorten the chapter list and try again."},413);body=JSON.parse(raw); }
   catch { return json({error:"The practice request could not be read."},400); }
   const level=String(body.level||""),subject=String(body.subject||"").trim();

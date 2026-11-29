@@ -55,3 +55,5 @@ Official references checked: https://ai.google.dev/gemini-api/docs/rate-limits ;
 Preview build confirmed successful for code commit `33872adc39ea5d4dbdd1563d1644648fdb52d477`: https://fe51c996.ca-junction.pages.dev . Draft release: https://github.com/shivamjjw2-bot/CA-junction/pull/2 . Shared job SQL migration and its fencing tests were subsequently applied successfully.
 
 Existing published-question view finding: https://supabase.com/docs/guides/database/database-linter?lint=0010_security_definer_view . This is outside the routing change and is not counted as resolved.
+
+Efficiency follow-up: cached resume/MCQ handlers reuse one request-local verified identity rather than making duplicate authentication calls. A fresh HTTP request always reauthenticates. Successful cache publication avoids a redundant release RPC. Invalid output limits are rejected before token counting. The resume integration fixture measured one auth call and one generation on a miss; a hit made one auth call and zero provider calls. These are request counts, not measured live latency claims. Targeted efficiency/cache/router tests passed.

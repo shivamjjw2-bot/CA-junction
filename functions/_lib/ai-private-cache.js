@@ -17,11 +17,12 @@ export async function privateCache({request,env,feature,version,handler}){
   }
   if(claim.pending)return Response.json({error:'These details are already being processed. Please retry shortly.',code:'IN_PROGRESS'},{status:409,headers:{'retry-after':'5','cache-control':'no-store'}});
   lease=claim.lease;
-  const response=await handler({request,env});
+  const response=await handler({request,env,ai});
   if(response.status===200){
    const body=await response.clone().json();
    if(!body.error){const iv=crypto.getRandomValues(new Uint8Array(12)),encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytes(key)},secret,bytes(JSON.stringify(body)));
-    await ai.rpc('cache_publish',{key,lease,ttl:86400,payload:{iv:[...iv],data:[...new Uint8Array(encrypted)]}}).catch(()=>{});
+    const published=await ai.rpc('cache_publish',{key,lease,ttl:86400,payload:{iv:[...iv],data:[...new Uint8Array(encrypted)]}}).catch(()=>null);
+    if(published?.saved)lease=null;
    }
   }
   return response;

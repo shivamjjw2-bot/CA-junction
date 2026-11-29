@@ -22,6 +22,7 @@ export function createAiGateway({env,token,feature,fetcher=globalThis.fetch}){
  async function generate(url,init={}){
   let reservation,start=Date.now();
   try{
+   init.signal?.throwIfAborted();
    const u=new URL(url),match=u.pathname.match(/^\/v1beta\/models\/([a-zA-Z0-9.-]+):generateContent$/);
    if(u.origin!=='https://generativelanguage.googleapis.com'||!match||u.search||init.method!=='POST')return unavailable();
    if(++attempts>3||!env.GEMINI_API_KEY)return unavailable(429);
@@ -33,14 +34,14 @@ export function createAiGateway({env,token,feature,fetcher=globalThis.fetch}){
    const candidates=(config.models||[]).filter(m=>/^[a-zA-Z0-9.-]+$/.test(m.id)&&m.enabled&&m.free_verified&&m.features.includes(feature)&&(!hasPdf||m.pdf));
    const model=candidates.find(m=>m.id===match[1])||candidates[0];
    if(!model)return unavailable();
+   const output=body.generationConfig?.maxOutputTokens;
+   if(!Number.isSafeInteger(output)||output<1||output>model.output_limit)return unavailable();
    if(!(await rpc('preflight',{model:model.id,user_id:userId})).allowed)return unavailable(429);
    if(!model.id.startsWith('gemini-3.'))delete body.generationConfig?.thinkingConfig;
    const count=await fetcher(PROVIDER+model.id+':countTokens',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({generateContentRequest:{model:'models/'+model.id,...body}}),signal:AbortSignal.timeout(15000)});
    if(!count.ok)return unavailable(count.status===429?429:503);
    const tokens=(await count.json()).totalTokens;
    if(!Number.isSafeInteger(tokens)||tokens<=0||tokens>model.input_limit)return unavailable();
-   const output=body.generationConfig?.maxOutputTokens;
-   if(!Number.isSafeInteger(output)||output<1||output>model.output_limit)return unavailable();
    reservation=await rpc('reserve',{model:model.id,user_id:userId,feature,input_tokens:tokens});
    if(!reservation.allowed)return unavailable(reservation.reason==='quota'?429:503);
    const response=await fetcher(PROVIDER+model.id+':generateContent',{...init,body:JSON.stringify(body),headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(90000)]):AbortSignal.timeout(90000)});
