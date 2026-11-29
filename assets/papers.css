@@ -16,3 +16,11 @@
 .paper-table small{display:block;font-weight:400}
 .paper-table button{min-height:44px;padding:6px 12px;cursor:pointer;color:#fff;background:#365e38;border:1px solid #829b86;border-radius:8px}
 @media(max-width:600px){.paper-table th,.paper-table td{padding:8px 4px;overflow-wrap:anywhere}}
+
+.paper-footer {display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem 1rem}
+@media(max-width:600px){
+  .paper-year-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+  .paper-year-tab {max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+  .paper-tools label {min-width:0}
+  .paper-tools select {max-width:100%}
+}

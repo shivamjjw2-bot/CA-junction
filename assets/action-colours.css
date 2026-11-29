@@ -70,3 +70,10 @@ html[data-theme] :is(button:not(.menu,.admin-nav-button,.template-choice,[data-a
 }
 
 @media(max-width:600px){html[data-theme] :is(button,input[type="button"],input[type="submit"],.btn,.paper-btn,.paper-year-tab,.type-tab){box-sizing:border-box;min-height:44px;min-width:44px}html[data-theme] :is(.paper-btn,.type-tab){display:inline-flex;align-items:center;justify-content:center;font-size:16px}}
+
+@media(max-width:600px){
+  html[data-theme] :is(.btn,.paper-btn,.type-tab,.service-tile,.major-copy,.admin-nav-button,button:not(.theme-toggle)) {max-width:100%;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .major-copy,.service-tile {min-width:0}
+  .hero-actions .btn {height:auto;text-align:center}
+  .service-tile :is(strong,small,.tile-tag) {max-width:100%;white-space:normal}
+}
