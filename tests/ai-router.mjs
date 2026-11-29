@@ -26,3 +26,15 @@ reset();await gateway().generate(url,{...options,body:JSON.stringify({tools:[{go
 reset();const failClosed=createAiGateway({env:{GEMINI_API_KEY:'test'},token:'test',feature:'test',fetcher:fake});await failClosed.generate(url,options);assert.equal(requests,0);
 await control({CA_AI_DATABASE_SECRET:'sb_secret_fixture'},'config',{},async(url,init)=>{assert.equal(init.headers.apikey,'sb_secret_fixture');assert.equal(init.headers.authorization,undefined);return Response.json({enabled:false})});
 console.log('PASS: durable reservation before generation, disabled/unverified/PDF gates, token cap, bounded attempts, sanitized 429, endpoint/tool restrictions, missing credential fails closed');
+
+for(const mode of ['primary429','primaryQuota','both429']){
+ reset();const second={...model,id:'gemini-3.1-flash-lite'};config.models.push(second);const calls=[];
+ const router=createAiGateway({env:{CA_AI_DATABASE_SECRET:'test',GEMINI_API_KEY:'test'},token:'test',feature:'test',fetcher:async(u,i)=>{
+  if(u.endsWith(':generateContent')){calls.push(u);status=mode==='both429'||(mode==='primary429'&&u.includes(model.id))?429:200}
+  if(u.includes('/rpc/')){const b=JSON.parse(i.body);if(b.p_action==='reserve')allow=!(mode==='primaryQuota'&&b.p_payload.model===model.id)}
+  return fake(u,i);
+ }});
+ assert.equal((await router.generate(url,options)).status,mode==='both429'?429:200);
+ assert.equal(calls.length,mode==='primaryQuota'?1:2);assert.ok(calls.at(-1).includes(second.id));
+}
+console.log('PASS: backup after quota rejection or 429; both exhausted stops.');

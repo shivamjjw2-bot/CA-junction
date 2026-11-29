@@ -4,6 +4,15 @@ async function refresh(){
  $('refresh').disabled=true;
  try{
   if(!sb)throw Error('Authentication unavailable.');
+  const {data:auth,error:sessionError}=await sb.auth.getSession();
+  if(sessionError)throw Error('Unable to load your admin session.');
+  if(!auth.session){
+   const origin='https://work-ai-routing-quota-contro.ca-junction.pages.dev';
+   const status=$('status'),link=document.createElement('a');status.textContent='Admin sign-in required. ';
+   if(location.origin===origin){link.href='#';link.textContent='Sign in with Google';link.onclick=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:origin+'/ai-performance'}});if(error)status.textContent='Google sign-in could not start.'}}
+   else{link.href=location.hostname.endsWith('.ca-junction.pages.dev')?origin+'/ai-performance':'/admin';link.textContent='Open admin sign-in'}
+   status.append(link);$('toggle').hidden=true;return;
+  }
   const {data,error}=await sb.rpc('ca_ai_dashboard');if(error)throw Error('Sign in as an approved admin. If already signed in, the usage service may be unavailable.');state=data;
   $('status').textContent='Updated '+new Date().toLocaleTimeString();
   $('summary').textContent=(data.enabled?'New AI requests enabled. ':'New AI requests paused. ')+data.cache_hits+' cache hits · '+data.cache_misses+' misses · '+data.cache_waits+' duplicate requests held · '+data.cache_entries+' valid cached results.';
